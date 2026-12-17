@@ -65,8 +65,15 @@ services:
   rabbitmq:
     image: rabbitmq:4-management
     # В Docker Desktop на Windows anonymous volume /var/lib/rabbitmq может быть
-    # создан с правами root; для локального стенда запускаем брокер от root.
+    # создан с правами root, а .erlang.cookie — остаться root-only и упасть с eacces
+    # после сброса привилегий в entrypoint. Пересоздаём cookie перед запуском.
     user: "0:0"
+    entrypoint:
+      - /bin/bash
+      - -c
+      - |
+        rm -f /var/lib/rabbitmq/.erlang.cookie
+        exec /usr/local/bin/docker-entrypoint.sh rabbitmq-server
     environment:
       RABBITMQ_DEFAULT_USER: guest
       RABBITMQ_DEFAULT_PASS: guest
