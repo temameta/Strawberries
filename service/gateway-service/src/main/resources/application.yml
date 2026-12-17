@@ -1,40 +1,100 @@
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+  reactive:
+    session:
+      cookie:
+        name: GATEWAY_SESSION
+        http-only: true
+        same-site: lax
+
 spring:
   application:
     name: gateway-service
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  reactor:
+    context-propagation: auto
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      connect-timeout: 500ms
+      timeout: 1s
   cloud:
     gateway:
-      globalcors:
-        cors-configurations:
-          '[/**]':
-            allowedOrigins: "*"
-            allowedMethods:
-              - GET
-              - POST
-              - PUT
-              - DELETE
-              - OPTIONS
-            allowedHeaders: "*"
-      routes:
-        - id: product-service
-          uri: http://localhost:8082
-          predicates:
-            - Path=/api/products/**
-          filters:
-            - StripPrefix=2
-        - id: order-service
-          uri: http://localhost:8083
-          predicates:
-            - Path=/api/orders/**
-          filters:
-            - StripPrefix=2
-        - id: cart-service
-          uri: http://localhost:8084
-          predicates:
-            - Path=/api/cart/**
-          filters:
-            - StripPrefix=2
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: 500
+            response-timeout: 15s
+  security:
+    oauth2:
+      client:
+        registration:
+          gateway-service-client:
+            provider: keycloak
+            client-id: ${GATEWAY_CLIENT_ID:gateway-service-client}
+            client-secret: ${GATEWAY_CLIENT_SECRET:gateway-service-secret}
+            authorization-grant-type: client_credentials
+        provider:
+          keycloak:
+            token-uri: ${OIDC_TOKEN_URI:http://localhost:8180/realms/strawberries/protocol/openid-connect/token}
+
+management:
+  server:
+    port: ${MANAGEMENT_PORT:9080}
+    address: ${MANAGEMENT_ADDRESS:127.0.0.1}
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+      slo:
+        http.server.requests: 100ms,300ms,500ms,1s,2s
+      minimum-expected-value:
+        http.server.requests: 1ms
+      maximum-expected-value:
+        http.server.requests: 3s
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+        add-additional-paths: true
+      show-details: always
+      show-components: always
+      group:
+        readiness:
+          include: readinessState,redis
+  observations:
+    enable:
+      spring.security: false
+  tracing:
+    propagation:
+      type: w3c
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  opentelemetry:
+    resource-attributes:
+      deployment.environment.name: local
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
 
 logging:
-  level:
-    org.springframework.cloud.gateway: DEBUG
-    org.springframework.cloud.gateway.route.RouteDefinitionRouteLocator: DEBUG
+  structured:
+    format:
+      file: ecs
+  file:
+    name: ${LOG_DIR:logs}/gateway-service.log
+  include-application-name: false
+  pattern:
+    correlation: "[${spring.application.name:},trace_id=%X{traceId:-},span_id=%X{spanId:-},request_id=%X{requestId:-}] "

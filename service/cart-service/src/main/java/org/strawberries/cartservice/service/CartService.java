@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.accept.ApiVersionStrategy;
@@ -32,6 +33,9 @@ public class CartService {
     private final CartMapper cartMapper;
     private final GetPriceServiceGrpc.GetPriceServiceBlockingStub getPriceStub;
 
+    @Value("${grpc.client.product-server.deadline-ms:10000}")
+    private long productPriceDeadlineMs;
+
     public CartResponse createNew(UUID userId) {
         UserCart cart = UserCart.builder()
                 .userId(userId)
@@ -49,15 +53,16 @@ public class CartService {
 
     public CartResponse addItem(AddItemRequest request) {
         UserCart cart = getUserCart(request.userId());
-        List<CartItem> items = cart.getItems();
-        if (items == null) items = new ArrayList<>();
+        List<CartItem> items = cart.getItems() == null ? new ArrayList<>() : new ArrayList<>(cart.getItems());
         CartItem newItem = cartItemMapper.toEntityFromRestCreate(request);
 
         GetPriceRequest getPriceRequest = GetPriceRequest.newBuilder()
                 .setProductId(String.valueOf(request.productId()))
                 .build();
 
-        GetPriceResponse getPriceResponse = getPriceStub.getPrice(getPriceRequest);
+        GetPriceResponse getPriceResponse = getPriceStub
+                .withDeadlineAfter(productPriceDeadlineMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .getPrice(getPriceRequest);
 
         BigDecimal price = new BigDecimal(getPriceResponse.getPrice());
         BigDecimal priceWithDiscount;
@@ -79,14 +84,17 @@ public class CartService {
     public CartResponse deleteItem(DeleteItemRequest request) {
         UserCart cart = getUserCart(request.userId());
         List<CartItem> items = cart.getItems();
-        if (items.isEmpty()) throw new EmptyCartException(request.userId());
-        cart.setItems(items.stream().filter(item -> !item.getProductId().equals(request.productId())).toList());
+        if (items == null || items.isEmpty()) throw new EmptyCartException(request.userId());
+        cart.setItems(items.stream()
+                .filter(item -> !item.getProductId().equals(request.productId()))
+                .toList());
         cart.recalculateTotalPrice();
         return cartMapper.toRestResponse(repository.save(cart));
     }
 
     public CartResponse getCart(UUID userId) {
         UserCart cart = getUserCart(userId);
+        if (cart.getItems() == null) cart.setItems(new ArrayList<>());
         return cartMapper.toRestResponse(cart);
     }
 

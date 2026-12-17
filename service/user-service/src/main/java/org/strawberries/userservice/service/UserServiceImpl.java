@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.strawberries.userapi.dto.PagedResponse;
 import org.strawberries.userapi.dto.UserPatchRequest;
@@ -25,6 +26,7 @@ import java.util.UUID;
 public class UserServiceImpl implements UserService {
     private final UserRepository repository;
     private final UserMapper mapper;
+    private final PasswordEncoder passwordEncoder;
 
     @Override
     @Transactional
@@ -32,8 +34,7 @@ public class UserServiceImpl implements UserService {
         if (request.email() != null && repository.existsByEmailAndActiveTrue(request.email())) throw new AttributeAlreadyExistsException("email", request.email());
         if (repository.existsByPhoneAndActiveTrue(request.phone())) throw new AttributeAlreadyExistsException("phone", request.phone());
         User newUser = mapper.toEntity(request);
-        // ВРЕМЕННО
-        newUser.setPasswordHash(request.password() + "_HASH");
+        newUser.setPasswordHash(passwordEncoder.encode(request.password()));
         return mapper.toResponse(repository.save(newUser));
     }
 
@@ -74,7 +75,7 @@ public class UserServiceImpl implements UserService {
         if (!user.getPhone().equals(request.phone()) && repository.existsByPhoneAndActiveTrue(request.phone()))
             throw new AttributeAlreadyExistsException("phone", request.phone());
         mapper.update(request, user);
-        user.setPasswordHash(request.password() + "_HASH");
+        user.setPasswordHash(passwordEncoder.encode(request.password()));
         return mapper.toResponse(repository.save(user));
     }
 

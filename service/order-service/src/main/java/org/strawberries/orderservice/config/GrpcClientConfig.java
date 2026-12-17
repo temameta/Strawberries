@@ -9,15 +9,29 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.strawberries.grpc.CartServiceGrpc;
 
+import java.util.concurrent.TimeUnit;
+
 @Configuration
 @Slf4j
 public class GrpcClientConfig {
 
-    @Value("${grpc.client.product-server.host:localhost}")
+    @Value("${grpc.client.cart-server.host:localhost}")
     private String grpcHost;
 
-    @Value("${grpc.client.product-server.port:9091}")
+    @Value("${grpc.client.cart-server.port:9090}")
     private int grpcPort;
+
+    @Value("${grpc.client.cart-server.deadline-ms:10000}")
+    private long deadlineMs;
+
+    @Value("${grpc.client.cart-server.keep-alive-time-ms:30000}")
+    private long keepAliveTimeMs;
+
+    @Value("${grpc.client.cart-server.keep-alive-timeout-ms:5000}")
+    private long keepAliveTimeoutMs;
+
+    @Value("${grpc.client.cart-server.idle-timeout-ms:300000}")
+    private long idleTimeoutMs;
 
     private ManagedChannel channel;
 
@@ -25,15 +39,19 @@ public class GrpcClientConfig {
     public ManagedChannel managedChannel() {
         channel = ManagedChannelBuilder
                 .forAddress(grpcHost, grpcPort)
-                .usePlaintext()  // Без TLS — только для разработки!
+                .usePlaintext()
+                .keepAliveTime(keepAliveTimeMs, TimeUnit.MILLISECONDS)
+                .keepAliveTimeout(keepAliveTimeoutMs, TimeUnit.MILLISECONDS)
+                .idleTimeout(idleTimeoutMs, TimeUnit.MILLISECONDS)
                 .build();
 
-        log.info("gRPC канал создан: {}:{}", grpcHost, grpcPort);
+        log.info("gRPC канал создан: {}:{} (deadline={}ms на вызов)", grpcHost, grpcPort, deadlineMs);
         return channel;
     }
 
     @Bean
     public CartServiceGrpc.CartServiceBlockingStub getCartServiceBlockingStub(ManagedChannel channel) {
+        // Deadline выставляется на конкретный вызов, а не при создании бина.
         return CartServiceGrpc.newBlockingStub(channel);
     }
 

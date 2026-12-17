@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Конфигурация тайм-аутов</title>
+<style>
+  body { margin:0; background:#1e1e1e; color:#d4d4d4; font-family: Consolas, "Cascadia Mono", monospace; }
+  .wrap { padding: 16px 20px; }
+  h1 { font: 600 17px "Segoe UI", sans-serif; color:#9cdcfe; margin:0 0 10px; }
+  pre { margin:0 0 14px; font-size:14px; line-height:1.42; white-space:pre-wrap; }
+  .file { color:#569cd6; }
+  .key { color:#9cdcfe; }
+  .val { color:#ce9178; }
+  .num { color:#b5cea8; }
+  .dim { color:#6a9955; }
+</style>
+</head>
+<body><div class="wrap">
+<h1>Тайм-ауты в конфигурации Strawberries</h1>
+<pre><span class="file">gateway-service/src/main/resources/application.yml</span>
+<span class="key">spring.cloud.gateway.server.webflux.httpclient</span>:
+  <span class="key">connect-timeout</span>: <span class="num">500</span>
+  <span class="key">response-timeout</span>: <span class="val">15s</span>
+
+<span class="file">cart-service/src/main/resources/application.properties</span>
+<span class="key">spring.data.redis.connect-timeout</span>=<span class="val">2s</span>
+<span class="key">spring.data.redis.timeout</span>=<span class="val">3s</span>
+<span class="key">grpc.client.product-server.deadline-ms</span>=<span class="num">10000</span>
+<span class="key">grpc.client.product-server.keep-alive-time-ms</span>=<span class="num">30000</span>
+
+<span class="file">order-service/src/main/resources/application.properties</span>
+<span class="key">spring.rabbitmq.connection-timeout</span>=<span class="val">1s</span>
+<span class="key">spring.rabbitmq.listener.simple.retry.max-retries</span>=<span class="num">3</span>
+<span class="key">grpc.client.cart-server.deadline-ms</span>=<span class="num">10000</span>
+
+<span class="dim"># PostgreSQL Hikari: pool 10, connection-timeout 1s</span>
+<span class="dim"># graceful shutdown: 20s</span>
+</pre>
+</div></body>
+</html>

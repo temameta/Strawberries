@@ -1,0 +1,33 @@
+name: strawberries-jenkins
+
+services:
+  jenkins:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: strawberries-jenkins:local
+    container_name: strawberries-jenkins
+    restart: unless-stopped
+    user: root
+    ports:
+      - "127.0.0.1:8088:8080"
+      - "127.0.0.1:50000:50000"
+    environment:
+      JENKINS_ADMIN_ID: ${JENKINS_ADMIN_ID:-admin}
+      JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:-strawberries}
+      GIT_URL: ${GIT_URL:-https://github.com/temameta/Strawberries.git}
+      GIT_BRANCH: ${GIT_BRANCH:-*/master}
+      STRAWBERRIES_WORKSPACE: ${JENKINS_WORKSPACE_CONTAINER_PATH:-/workspace}
+      JAVA_OPTS: "-Djenkins.install.runSetupWizard=false -Xmx768m"
+    volumes:
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+      - type: bind
+        source: ${JENKINS_WORKSPACE_HOST_PATH:-./workspace}
+        target: ${JENKINS_WORKSPACE_CONTAINER_PATH:-/workspace}
+      - jenkins-home:/var/jenkins_home
+
+volumes:
+  jenkins-home:
+    name: strawberries-jenkins-home

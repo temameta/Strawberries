@@ -36,8 +36,9 @@ public class OrderService {
         newOrder.setItems(input.getItems().stream()
                 .map(itemMapper::toEntityFromCreate)
                 .toList());
-        publisher.publishCreated(newOrder);
-        return mapper.toGqlType(repository.save(newOrder));
+        OrderEntity savedOrder = repository.save(newOrder);
+        publisher.publishCreated(savedOrder);
+        return mapper.toGqlType(savedOrder);
     }
 
     @Transactional
@@ -50,9 +51,13 @@ public class OrderService {
     @Transactional
     public Order cancelOrder(CancelOrder input) {
         OrderEntity orderEntity = getOrder(input.getOrderId());
+        if (orderEntity.getStatus() == OrderStatus.CANCELLED) {
+            return mapper.toGqlType(orderEntity);
+        }
         orderEntity.setStatus(OrderStatus.CANCELLED);
-        publisher.publishCancelled(orderEntity);
-        return mapper.toGqlType(repository.save(orderEntity));
+        OrderEntity savedOrder = repository.save(orderEntity);
+        publisher.publishCancelled(savedOrder);
+        return mapper.toGqlType(savedOrder);
     }
 
     protected OrderEntity getOrder(UUID id) {

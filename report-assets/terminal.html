@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>PowerShell — проверка Strawberries</title>
+<style>
+  body { margin:0; background:#0c0c0c; color:#cccccc; font-family: Consolas, "Cascadia Mono", monospace; }
+  .win { padding: 18px 22px; }
+  .bar { color:#9cdcfe; font-size:13px; margin-bottom:10px; }
+  pre { margin:0; font-size:15px; line-height:1.45; white-space:pre-wrap; }
+  .prompt { color:#569cd6; }
+  .ok { color:#4ec9b0; }
+  .err { color:#f48771; }
+  .warn { color:#dcdcaa; }
+  .dim { color:#808080; }
+</style>
+</head>
+<body>
+<div class="win">
+  <div class="bar">Windows PowerShell 7 — C:\Users\sezem\Desktop\3_course\2_semestr\SOAP\Strawberries</div>
+<pre><span class="prompt">PS&gt;</span> docker ps --format "table {{.Names}}\t{{.Status}}"
+<span class="dim">NAMES                          STATUS</span>
+strawberries-user-db-1         Up (healthy)
+strawberries-product-db-1      Up (healthy)
+strawberries-order-db-1        Up (healthy)
+strawberries-redis-1           Up (healthy)
+strawberries-rabbitmq-1        Up (healthy)
+strawberries-keycloak-1        Up (healthy)
+strawberries-prometheus-1      Up
+strawberries-grafana-1         Up
+strawberries-tempo-1           Up
+strawberries-loki-1            Up
+strawberries-alloy-1           Up
+strawberries-otel-collector-1  Up
+
+<span class="prompt">PS&gt;</span> $token = (curl.exe -s -X POST http://localhost:8180/realms/strawberries/protocol/openid-connect/token `
+  -H "Content-Type: application/x-www-form-urlencoded" `
+  --data "grant_type=client_credentials&amp;client_id=gateway-service-client&amp;client_secret=gateway-service-secret" `
+  | ConvertFrom-Json).access_token
+
+<span class="prompt">PS&gt;</span> curl.exe -s -o NUL -w "%{http_code}" -X POST http://localhost:8081/graphql `
+  -H "Content-Type: application/json" -d '{"query":"{ products(page:0,size:1){ totalElements } }"}'
+<span class="err">401</span>   <span class="dim">// без JWT защищённый Product Service недоступен</span>
+
+<span class="prompt">PS&gt;</span> curl.exe -s -o NUL -w "%{http_code}" -X POST http://localhost:8081/graphql `
+  -H "Authorization: Bearer $token" -H "Content-Type: application/json" `
+  -d '{"query":"{ products(page:0,size:1){ totalElements } }"}'
+<span class="ok">200</span>   <span class="dim">// service-token с audience product-service принят</span>
+
+<span class="prompt">PS&gt;</span> 1..80 | ForEach-Object -Parallel {
+    curl.exe -s -o NUL -w "%{http_code}" http://localhost:8080/api/cart/&lt;userId&gt;
+  } -ThrottleLimit 40 | Group-Object | Select-Object Name,Count
+
+<span class="dim">Name Count</span>
+<span class="ok">200</span>    72
+<span class="warn">429</span>     8   <span class="dim">// сработал Redis rate limiter на gateway</span>
+</pre>
+</div>
+</body>
+</html>

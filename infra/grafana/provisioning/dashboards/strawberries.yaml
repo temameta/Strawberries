@@ -1,0 +1,10 @@
+apiVersion: 1
+providers:
+  - name: strawberries
+    orgId: 1
+    folder: Strawberries
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards

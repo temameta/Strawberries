@@ -1,0 +1,8 @@
+.git
+.gradle
+.idea
+**/build
+logs
+runtime-logs
+report-assets
+jenkins

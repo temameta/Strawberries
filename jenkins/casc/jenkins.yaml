@@ -1,0 +1,33 @@
+jenkins:
+  systemMessage: "Strawberries CI/CD: сборка, тесты и развёртывание стека через Jenkins"
+  numExecutors: 2
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "${JENKINS_ADMIN_ID}"
+          password: "${JENKINS_ADMIN_PASSWORD}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+
+jobs:
+  - script: |
+      pipelineJob('strawberries-deploy') {
+        displayName('Strawberries Deploy')
+        description('Checkout -> Tests -> Build images -> Deploy full stack with docker compose -> Verify health')
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote {
+                  url('${GIT_URL}')
+                }
+                branches('${GIT_BRANCH}')
+              }
+            }
+            scriptPath('Jenkinsfile')
+            lightweight(true)
+          }
+        }
+      }

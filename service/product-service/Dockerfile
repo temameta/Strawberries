@@ -1,13 +1,14 @@
-FROM eclipse-temurin:21-jdk-alpine AS builder
+# syntax=docker/dockerfile:1
+FROM gradle:8.14-jdk21 AS builder
+ENV GRADLE_USER_HOME=/gradle-cache
 WORKDIR /build
-COPY gradlew .
-COPY gradle gradle
-RUN sed -i 's/\r$//' gradlew && chmod +x gradlew
 COPY settings.gradle .
 COPY build.gradle .
 COPY api/product-api api/product-api
+COPY api/product-rpc api/product-rpc
+COPY event/order-events-contract event/order-events-contract
 COPY service/product-service service/product-service
-RUN ./gradlew :service:product-service:build -x test
+RUN --mount=type=cache,id=strawberries-gradle,target=/gradle-cache gradle :service:product-service:build -x test --no-daemon && rm -f service/product-service/build/libs/*-plain.jar
 
 FROM eclipse-temurin:21-jdk-alpine AS extractor
 WORKDIR /layers

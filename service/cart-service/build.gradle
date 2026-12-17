@@ -24,10 +24,15 @@ ext {
 }
 
 dependencies {
-    compileOnly project(':api:cart-api')
-    compileOnly project(':api:cart-rpc')
-    compileOnly project(':api:product-rpc')
+    implementation project(':api:cart-api')
+    implementation project(':api:cart-rpc')
+    implementation project(':api:product-rpc')
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+    implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
+    implementation 'org.springframework.boot:spring-boot-starter-opentelemetry'
+    implementation 'io.micrometer:micrometer-registry-prometheus'
     implementation 'org.springframework.boot:spring-boot-starter-hateoas'
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.0.2'

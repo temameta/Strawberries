@@ -1,0 +1,21 @@
+local.file_match "strawberries_logs" {
+  path_targets = [
+    {"__path__" = "/var/log/strawberries/gateway-service.log", "job" = "strawberries-apps", "service" = "gateway-service"},
+    {"__path__" = "/var/log/strawberries/product-service.log", "job" = "strawberries-apps", "service" = "product-service"},
+    {"__path__" = "/var/log/strawberries/user-service.log", "job" = "strawberries-apps", "service" = "user-service"},
+    {"__path__" = "/var/log/strawberries/order-service.log", "job" = "strawberries-apps", "service" = "order-service"},
+    {"__path__" = "/var/log/strawberries/cart-service.log", "job" = "strawberries-apps", "service" = "cart-service"},
+  ]
+  sync_period = "5s"
+}
+
+loki.source.file "strawberries_logs" {
+  targets    = local.file_match.strawberries_logs.targets
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

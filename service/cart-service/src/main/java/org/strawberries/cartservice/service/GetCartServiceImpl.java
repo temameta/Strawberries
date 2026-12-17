@@ -41,10 +41,12 @@ public class GetCartServiceImpl extends CartServiceGrpc.CartServiceImplBase {
             return;
         }
         UserCart cart = optionalUserCart.get();
-        List<CartResponse.CartItem> items = cart.getItems().stream()
+        List<org.strawberries.cartservice.entity.CartItem> cartItems =
+                cart.getItems() == null ? List.of() : cart.getItems();
+        List<CartResponse.CartItem> items = cartItems.stream()
                 .map(cartItemMapper::toGrpcResponse)
                 .toList();
-        BigDecimal totalPrice = cart.getItems().stream()
+        BigDecimal totalPrice = cartItems.stream()
                 .map(i -> i.getPriceWithDiscount().multiply(BigDecimal.valueOf(i.getQuantity())))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         CartResponse response = CartResponse.newBuilder()

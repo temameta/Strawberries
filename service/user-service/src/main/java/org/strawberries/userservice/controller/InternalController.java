@@ -8,16 +8,16 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/internal")
 public class InternalController {
 
-    // ✅ Доступно клиенту с ролью SERVICE_USER и SERVICE_ADMIN
+    // ✅ Доступно клиенту с ролью SERVICE
     @GetMapping("/health")
-    @PreAuthorize("hasRole('SERVICE_USER')")
+    @PreAuthorize("hasRole('SERVICE')")
     public ResponseEntity<String> health() {
-        return ResponseEntity.ok("OK — service user access granted");
+        return ResponseEntity.ok("OK — service access granted");
     }
 
-    // ✅ Только SERVICE_ADMIN
+    // ✅ Только ADMIN
     @GetMapping("/admin/stats")
-    @PreAuthorize("hasRole('SERVICE_ADMIN')")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<String> adminStats() {
         return ResponseEntity.ok("Stats — admin access granted");
     }

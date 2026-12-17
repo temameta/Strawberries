@@ -1,4 +1,6 @@
-FROM gradle:8.14-jdk21-alpine AS builder
+# syntax=docker/dockerfile:1
+FROM gradle:8.14-jdk21 AS builder
+ENV GRADLE_USER_HOME=/gradle-cache
 WORKDIR /build
 COPY settings.gradle .
 COPY build.gradle .
@@ -6,7 +8,7 @@ COPY api/cart-api api/cart-api
 COPY api/cart-rpc api/cart-rpc
 COPY api/product-rpc api/product-rpc
 COPY service/cart-service service/cart-service
-RUN gradle :service:cart-service:build -x test --no-daemon
+RUN --mount=type=cache,id=strawberries-gradle,target=/gradle-cache gradle :service:cart-service:build -x test --no-daemon && rm -f service/cart-service/build/libs/*-plain.jar
 
 FROM eclipse-temurin:21-jdk-alpine AS extractor
 WORKDIR /layers

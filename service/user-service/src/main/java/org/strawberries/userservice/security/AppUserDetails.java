@@ -6,11 +6,14 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.strawberries.userservice.entity.User;
 
+import java.io.Serializable;
 import java.util.Collection;
 import java.util.List;
 
 @RequiredArgsConstructor
-public class AppUserDetails implements UserDetails {
+public class AppUserDetails implements UserDetails, Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     private final User user;
 

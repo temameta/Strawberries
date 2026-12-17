@@ -1,3 +1,10 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
 rootProject.name = 'Strawberries'
 
 include ':api:user-api'
@@ -12,5 +19,6 @@ include ':service:user-service'
 include ':service:product-service'
 include ':service:order-service'
 include ':service:cart-service'
+include ':service:gateway-service'
 
 include ':event:order-events-contract'

@@ -28,9 +28,12 @@ public class UserCart {
     OffsetDateTime updatedAt;
 
     public void recalculateTotalPrice() {
-        if (items == null || items.isEmpty()) return;
-        items.forEach(i -> {
-            totalPrice = totalPrice.add(i.priceWithDiscount.multiply(BigDecimal.valueOf(i.quantity)));
-        });
+        if (items == null || items.isEmpty()) {
+            totalPrice = BigDecimal.ZERO;
+            return;
+        }
+        totalPrice = items.stream()
+                .map(i -> i.priceWithDiscount.multiply(BigDecimal.valueOf(i.quantity)))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 }

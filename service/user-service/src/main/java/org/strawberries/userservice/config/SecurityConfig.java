@@ -28,13 +28,12 @@ public class SecurityConfig {
 
     @Bean
     public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder(12);
+        return new BCryptPasswordEncoder(10);
     }
 
     @Bean
     public AuthenticationManager authenticationManager() {
-        DaoAuthenticationProvider provider = new DaoAuthenticationProvider();
-        provider.setUserDetailsService(userDetailsService);
+        DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
         provider.setPasswordEncoder(passwordEncoder());
         return new ProviderManager(provider);
     }
@@ -49,8 +48,10 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())                          // Bearer-запросы — CSRF не нужен
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/internal/admin/**").hasAuthority("ROLE_SERVICE_ADMIN")
-                        .requestMatchers("/api/internal/**").hasAuthority("ROLE_SERVICE_USER")
+                        .requestMatchers("/actuator/health", "/actuator/health/**",
+                                "/actuator/prometheus", "/livez", "/readyz").permitAll()
+                        .requestMatchers("/api/internal/admin/**").hasAuthority("ROLE_ADMIN")
+                        .requestMatchers("/api/internal/**").hasAuthority("ROLE_SERVICE")
                         .anyRequest().denyAll()
                 )
                 .oauth2ResourceServer(oauth2 -> oauth2
@@ -73,7 +74,9 @@ public class SecurityConfig {
                         .maximumSessions(1)
                 )
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/login", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                        .requestMatchers("/login", "/swagger-ui/**", "/v3/api-docs/**",
+                                "/actuator/health", "/actuator/health/**", "/actuator/prometheus",
+                                "/livez", "/readyz").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/users/**").hasAnyRole("ADMIN", "USER")
                         .anyRequest().authenticated()

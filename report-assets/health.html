@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Actuator health</title>
+<style>
+  body { margin:0; background:#1e1e1e; color:#d4d4d4; font-family: Consolas, "Cascadia Mono", monospace; }
+  .wrap { padding: 18px 22px; }
+  h1 { font: 600 16px "Segoe UI", sans-serif; color:#9cdcfe; margin:0 0 12px; }
+  pre { margin:0; font-size:14px; line-height:1.45; white-space:pre-wrap; }
+  .key { color:#9cdcfe; }
+  .str { color:#ce9178; }
+  .up { color:#4ec9b0; font-weight:600; }
+  .dim { color:#6a9955; }
+</style>
+</head>
+<body><div class="wrap">
+<h1>GET /actuator/health — product-service</h1>
+<pre>{
+  <span class="key">"status"</span>: <span class="up">"UP"</span>,
+  <span class="key">"components"</span>: {
+    <span class="key">"db"</span>: {
+      <span class="key">"status"</span>: <span class="up">"UP"</span>,
+      <span class="key">"details"</span>: { <span class="key">"database"</span>: <span class="str">"PostgreSQL"</span>, <span class="key">"validationQuery"</span>: <span class="str">"isValid()"</span> }
+    },
+    <span class="key">"rabbit"</span>: {
+      <span class="key">"status"</span>: <span class="up">"UP"</span>,
+      <span class="key">"details"</span>: { <span class="key">"version"</span>: <span class="str">"4.3.0"</span> }
+    },
+    <span class="key">"diskSpace"</span>: { <span class="key">"status"</span>: <span class="up">"UP"</span> },
+    <span class="key">"ping"</span>: { <span class="key">"status"</span>: <span class="up">"UP"</span> },
+    <span class="key">"livenessState"</span>: { <span class="key">"status"</span>: <span class="up">"UP"</span> },
+    <span class="key">"readinessState"</span>: { <span class="key">"status"</span>: <span class="up">"UP"</span> }
+  },
+  <span class="key">"groups"</span>: [<span class="str">"liveness"</span>, <span class="str">"readiness"</span>]
+}
+<span class="dim">// management-порт 9081, readiness включает db и rabbit</span>
+</pre>
+</div></body>
+</html>
