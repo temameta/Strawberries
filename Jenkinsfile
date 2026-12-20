@@ -116,6 +116,36 @@ pipeline {
             }
         }
 
+        stage('Pull images') {
+            steps {
+                dir(env.STRAWBERRIES_WORKSPACE) {
+                    sh '''
+                        set -eu
+                        # Список внешних образов должен совпадать с docker-compose.demo.yml.
+                        # Уже скачанные образы не трогаем, остальные тянем с повторами,
+                        # чтобы пережить таймауты registry (например, quay.io в вузе).
+                        images="postgres:18-alpine redis:7-alpine rabbitmq:4-management keycloak/keycloak:26.3.2 prom/prometheus:v3.5.0 grafana/grafana:12.1.0"
+                        for image in $images; do
+                            if docker image inspect "$image" >/dev/null 2>&1; then
+                                echo ">>> Image already present: $image"
+                                continue
+                            fi
+                            attempt=1
+                            while ! docker pull "$image"; do
+                                if [ "$attempt" -ge 4 ]; then
+                                    echo ">>> Failed to pull $image after $attempt attempts"
+                                    exit 1
+                                fi
+                                attempt=$((attempt + 1))
+                                echo ">>> Pull failed, retry $attempt for $image in 5s"
+                                sleep 5
+                            done
+                        done
+                    '''
+                }
+            }
+        }
+
         stage('Deploy') {
             steps {
                 dir(env.STRAWBERRIES_WORKSPACE) {
