@@ -13,7 +13,7 @@ public class DemoController {
         return Map.of(
                 "service", "gateway-service",
                 "message", "Strawberries CI/CD demo",
-                "version", "v2"
+                "version", "v3"
         );
     }
 }
