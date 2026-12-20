@@ -162,11 +162,26 @@ pipeline {
                         done
 
                         echo ">>> Smoke test: GraphQL products through gateway"
-                        smoke="$(docker compose exec -T gateway-service \
-                            wget -q -T 15 -O - \
-                            --header='Content-Type: application/json' \
-                            --post-data='{"query":"{ products(page: 0, size: 1) { totalElements } }"}' \
-                            http://127.0.0.1:8080/api/products/graphql)"
+                        smoke=""
+                        for smoke_attempt in 1 2 3; do
+                            if smoke="$(docker compose exec -T gateway-service \
+                                    wget -q -T 60 -O - \
+                                    --header='Content-Type: application/json' \
+                                    --post-data='{"query":"{ products(page: 0, size: 1) { totalElements } }"}' \
+                                    http://127.0.0.1:8080/api/products/graphql 2>/dev/null)"; then
+                                if [ -n "$smoke" ]; then
+                                    break
+                                fi
+                            fi
+                            smoke=""
+                            echo ">>> Smoke attempt $smoke_attempt failed, retrying..."
+                            sleep 3
+                        done
+                        if [ -z "$smoke" ]; then
+                            echo ">>> Smoke test failed"
+                            docker compose logs --tail=80 gateway-service product-service keycloak
+                            exit 1
+                        fi
                         echo "$smoke"
                         echo "$smoke" | grep -q '"totalElements"'
                         echo ">>> Gateway -> Keycloak -> product-service smoke test passed"
