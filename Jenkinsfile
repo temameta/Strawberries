@@ -6,7 +6,7 @@ pipeline {
         disableConcurrentBuilds()
         skipDefaultCheckout(true)
         buildDiscarder(logRotator(numToKeepStr: '10', daysToKeepStr: '30'))
-        timeout(time: 60, unit: 'MINUTES')
+        timeout(time: 90, unit: 'MINUTES')
     }
 
     environment {
@@ -49,7 +49,9 @@ pipeline {
                         docker compose down --remove-orphans
 
                         echo ">>> Starting infrastructure for tests"
-                        docker compose up -d --wait user-db product-db order-db redis rabbitmq keycloak
+                        # Тестам сервисов нужны только БД product/order, Redis и RabbitMQ.
+                        # Keycloak и user-db поднимаются на этапе Deploy: это сильно ускоряет Tests.
+                        docker compose up -d --wait product-db order-db redis rabbitmq
 
                         docker volume create strawberries-gradle-cache >/dev/null
 

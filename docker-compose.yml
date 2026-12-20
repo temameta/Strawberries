@@ -16,7 +16,7 @@ services:
       test: ["CMD-SHELL", "pg_isready -U user_postgres_username -d users-db"]
       interval: 5s
       timeout: 3s
-      retries: 20
+      retries: 30
 
   product-db:
     image: postgres:18-alpine
@@ -32,7 +32,7 @@ services:
       test: ["CMD-SHELL", "pg_isready -U products-db-username -d product-service"]
       interval: 5s
       timeout: 3s
-      retries: 20
+      retries: 30
 
   order-db:
     image: postgres:18-alpine
@@ -48,7 +48,7 @@ services:
       test: ["CMD-SHELL", "pg_isready -U orders-db-username -d order-service"]
       interval: 5s
       timeout: 3s
-      retries: 20
+      retries: 30
 
   redis:
     image: redis:7-alpine
@@ -81,13 +81,14 @@ services:
       - "127.0.0.1:5672:5672"
       - "127.0.0.1:15672:15672"
     healthcheck:
-      # healthcheck запускается от root (user: 0:0) и без сброса привилегий
-      # может создать .erlang.cookie с владельцем root, из-за чего сервер,
-      # работающий от пользователя rabbitmq, падает с eacces. Запускаем от rabbitmq.
-      test: ["CMD", "gosu", "rabbitmq", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 10s
+      # Проверяем только открытый AMQP-порт, не запуская Erlang CLI от root:
+      # иначе на новом volume healthcheck может создать .erlang.cookie с владельцем
+      # root, и сервер под пользователем rabbitmq падает с eacces.
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/5672'"]
+      interval: 5s
       timeout: 5s
       retries: 20
+      start_period: 30s
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.3.2
@@ -103,9 +104,10 @@ services:
       - keycloak-data:/opt/keycloak/data
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8080'"]
-      interval: 10s
-      timeout: 5s
-      retries: 12
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 90s
 
   # ─── Наблюдаемость ─────────────────────────────────────────────────────────
   otel-collector:
