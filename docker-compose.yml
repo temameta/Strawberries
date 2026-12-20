@@ -81,7 +81,10 @@ services:
       - "127.0.0.1:5672:5672"
       - "127.0.0.1:15672:15672"
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      # healthcheck запускается от root (user: 0:0) и без сброса привилегий
+      # может создать .erlang.cookie с владельцем root, из-за чего сервер,
+      # работающий от пользователя rabbitmq, падает с eacces. Запускаем от rabbitmq.
+      test: ["CMD", "gosu", "rabbitmq", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
       timeout: 5s
       retries: 20
