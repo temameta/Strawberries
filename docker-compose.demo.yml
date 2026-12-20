@@ -1,0 +1,226 @@
+# Облегчённый стек для демонстрации CI/CD:
+# gateway-service + product-service + order-service и только необходимая инфраструктура.
+# Полный стек по-прежнему описан в docker-compose.yml.
+name: strawberries
+
+services:
+  # ─── Инфраструктура ────────────────────────────────────────────────────────
+  product-db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: product-service
+      POSTGRES_USER: products-db-username
+      POSTGRES_PASSWORD: products-db-password
+    ports:
+      - "127.0.0.1:5435:5432"
+    volumes:
+      - product-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U products-db-username -d product-service"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  order-db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: order-service
+      POSTGRES_USER: orders-db-username
+      POSTGRES_PASSWORD: orders-db-password
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - order-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orders-db-username -d order-service"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    # В Docker Desktop на Windows anonymous volume /var/lib/rabbitmq может быть
+    # создан с правами root, а .erlang.cookie — остаться root-only и упасть с eacces
+    # после сброса привилегий в entrypoint. Пересоздаём cookie перед запуском.
+    user: "0:0"
+    entrypoint:
+      - /bin/bash
+      - -c
+      - |
+        rm -f /var/lib/rabbitmq/.erlang.cookie
+        exec /usr/local/bin/docker-entrypoint.sh rabbitmq-server
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    healthcheck:
+      # Проверяем только открытый AMQP-порт, не запуская Erlang CLI от root:
+      # иначе на новом volume healthcheck может создать .erlang.cookie с владельцем
+      # root, и сервер под пользователем rabbitmq падает с eacces.
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/5672'"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.3.2
+    command: ["start-dev", "--import-realm", "--health-enabled=true"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin-dev-only
+      KC_HOSTNAME: http://localhost:8180
+    ports:
+      - "127.0.0.1:8180:8080"
+    volumes:
+      - ./infra/keycloak/strawberries-realm.json:/opt/keycloak/data/import/strawberries-realm.json:ro
+      - keycloak-data:/opt/keycloak/data
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8080'"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 90s
+
+  # ─── Наблюдаемость (только метрики для Grafana) ────────────────────────────
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --enable-feature=exemplar-storage
+    ports:
+      - "127.0.0.1:9090:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./infra/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin-dev-only
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+  # ─── Микросервисы ──────────────────────────────────────────────────────────
+  product-service:
+    build:
+      context: .
+      dockerfile: service/product-service/Dockerfile
+    ports:
+      - "8081:8081"
+      - "9091:9091"
+      - "127.0.0.1:9081:9081"
+    environment:
+      PRODUCT_DB_URL: jdbc:postgresql://product-db:5432/product-service
+      PRODUCT_DB_USER: products-db-username
+      PRODUCT_DB_PASSWORD: products-db-password
+      RABBITMQ_HOST: rabbitmq
+      MANAGEMENT_ADDRESS: 0.0.0.0
+      LOG_DIR: /var/log/strawberries
+      MANAGEMENT_TRACING_ENABLED: "false"
+      MANAGEMENT_TRACING_EXPORT_ENABLED: "false"
+      OIDC_ISSUER: http://localhost:8180/realms/strawberries
+      OIDC_JWK_SET_URI: http://keycloak:8080/realms/strawberries/protocol/openid-connect/certs
+    volumes:
+      - ./runtime-logs:/var/log/strawberries
+    depends_on:
+      product-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
+  order-service:
+    build:
+      context: .
+      dockerfile: service/order-service/Dockerfile
+    ports:
+      - "8083:8083"
+      - "127.0.0.1:9083:9083"
+    environment:
+      ORDER_DB_URL: jdbc:postgresql://order-db:5432/order-service
+      ORDER_DB_USER: orders-db-username
+      ORDER_DB_PASSWORD: orders-db-password
+      RABBITMQ_HOST: rabbitmq
+      MANAGEMENT_ADDRESS: 0.0.0.0
+      LOG_DIR: /var/log/strawberries
+      MANAGEMENT_TRACING_ENABLED: "false"
+      MANAGEMENT_TRACING_EXPORT_ENABLED: "false"
+      OIDC_ISSUER: http://localhost:8180/realms/strawberries
+      OIDC_JWK_SET_URI: http://keycloak:8080/realms/strawberries/protocol/openid-connect/certs
+    volumes:
+      - ./runtime-logs:/var/log/strawberries
+    depends_on:
+      order-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
+  gateway-service:
+    build:
+      context: .
+      dockerfile: service/gateway-service/Dockerfile
+    ports:
+      - "8080:8080"
+      - "127.0.0.1:9080:9080"
+    environment:
+      REDIS_HOST: redis
+      MANAGEMENT_ADDRESS: 0.0.0.0
+      LOG_DIR: /var/log/strawberries
+      MANAGEMENT_TRACING_ENABLED: "false"
+      MANAGEMENT_TRACING_EXPORT_ENABLED: "false"
+      OIDC_TOKEN_URI: http://keycloak:8080/realms/strawberries/protocol/openid-connect/token
+      SPRING_CLOUD_GATEWAY_SERVER_WEBFLUX_HTTPCLIENT_RESPONSE_TIMEOUT: 15s
+      GATEWAY_CLIENT_ID: gateway-service-client
+      GATEWAY_CLIENT_SECRET: gateway-service-secret
+      SERVICES_PRODUCT_URI: http://product-service:8081
+      SERVICES_ORDER_URI: http://order-service:8083
+    volumes:
+      - ./runtime-logs:/var/log/strawberries
+    depends_on:
+      product-service:
+        condition: service_started
+      order-service:
+        condition: service_started
+      keycloak:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+networks:
+  default:
+    name: strawberries-net
+
+volumes:
+  product-db-data:
+  order-db-data:
+  redis-data:
+  keycloak-data:
+  prometheus-data:
+  grafana-data:

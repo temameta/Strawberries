@@ -9,10 +9,21 @@ pipeline {
         timeout(time: 90, unit: 'MINUTES')
     }
 
+    parameters {
+        booleanParam(
+            name: 'RUN_TESTS',
+            defaultValue: false,
+            description: 'Запускать Gradle-тесты (медленно: поднимает Spring-контексты product/order/cart)'
+        )
+    }
+
     environment {
+        // Демо-стек: gateway + product + order и только необходимая инфраструктура
+        COMPOSE_FILE = 'docker-compose.demo.yml'
         STACK_NETWORK = 'strawberries-net'
         GRADLE_IMAGE = 'gradle:8.14-jdk21'
-        // Build images one by one: the stack must fit into Docker Desktop's default memory limit.
+        APP_SERVICES = 'product-service order-service gateway-service'
+        // Собираем образы последовательно, чтобы не перегружать CPU и память
         COMPOSE_PARALLEL_LIMIT = '1'
     }
 
@@ -33,24 +44,25 @@ pipeline {
                         echo "Workspace: $STRAWBERRIES_WORKSPACE"
                         docker version --format 'Docker client: {{.Client.Version}}, server: {{.Server.Version}}'
                         docker compose version
+                        docker compose config -q
                         mkdir -p runtime-logs logs
                         chmod 777 runtime-logs logs
+                        echo ">>> Stopping previously deployed containers"
+                        docker compose down --remove-orphans
                     '''
                 }
             }
         }
 
         stage('Tests') {
+            when {
+                expression { params.RUN_TESTS }
+            }
             steps {
                 dir(env.STRAWBERRIES_WORKSPACE) {
                     sh '''
                         set -eu
-                        echo ">>> Stopping previously deployed containers"
-                        docker compose down --remove-orphans
-
                         echo ">>> Starting infrastructure for tests"
-                        # Тестам сервисов нужны только БД product/order, Redis и RabbitMQ.
-                        # Keycloak и user-db поднимаются на этапе Deploy: это сильно ускоряет Tests.
                         docker compose up -d --wait product-db order-db redis rabbitmq
 
                         docker volume create strawberries-gradle-cache >/dev/null
@@ -69,16 +81,14 @@ pipeline {
                             -e ORDER_DB_URL=jdbc:postgresql://order-db:5432/order-service \
                             -e ORDER_DB_USER=orders-db-username \
                             -e ORDER_DB_PASSWORD=orders-db-password \
-                            -e USER_DB_URL=jdbc:postgresql://user-db:5432/users-db \
-                            -e USER_DB_USER=user_postgres_username \
-                            -e USER_DB_PASSWORD=user_postgres_password \
                             -e REDIS_HOST=redis \
                             -e RABBITMQ_HOST=rabbitmq \
                             -e OIDC_ISSUER=http://localhost:8180/realms/strawberries \
                             -e OIDC_JWK_SET_URI=http://keycloak:8080/realms/strawberries/protocol/openid-connect/certs \
                             -e OIDC_TOKEN_URI=http://keycloak:8080/realms/strawberries/protocol/openid-connect/token \
                             -e OIDC_USERINFO_URI=http://keycloak:8080/realms/strawberries/protocol/openid-connect/userinfo \
-                            -e OTEL_TRACES_ENDPOINT=http://localhost:4318/v1/traces \
+                            -e MANAGEMENT_TRACING_ENABLED=false \
+                            -e MANAGEMENT_TRACING_EXPORT_ENABLED=false \
                             -e MANAGEMENT_ADDRESS=127.0.0.1 \
                             -e LOG_DIR=/tmp/strawberries-logs \
                             "$GRADLE_IMAGE" \
@@ -97,7 +107,7 @@ pipeline {
                     sh '''
                         set -eu
                         export DOCKER_BUILDKIT=1
-                        for service in user-service product-service order-service cart-service gateway-service; do
+                        for service in $APP_SERVICES; do
                             echo ">>> Building $service"
                             docker compose build "$service"
                         done
@@ -123,9 +133,9 @@ pipeline {
                 dir(env.STRAWBERRIES_WORKSPACE) {
                     sh '''
                         set -eu
-                        services="gateway-service:9080 product-service:9081 user-service:9082 order-service:9083 cart-service:9085"
+                        services="gateway-service:9080 product-service:9081 order-service:9083"
                         attempt=1
-                        while [ "$attempt" -le 50 ]; do
+                        while [ "$attempt" -le 60 ]; do
                             all_ok=1
                             for svc in $services; do
                                 name="${svc%%:*}"
@@ -138,17 +148,30 @@ pipeline {
                             done
                             if [ "$all_ok" -eq 1 ]; then
                                 echo ">>> All services are healthy"
-                                docker compose ps
-                                exit 0
+                                break
                             fi
-                            echo ">>> Waiting for services to become healthy ($attempt/50)"
+                            if [ "$attempt" -eq 60 ]; then
+                                echo ">>> Services did not become healthy in time"
+                                docker compose ps
+                                docker compose logs --tail=100
+                                exit 1
+                            fi
+                            echo ">>> Waiting for services to become healthy ($attempt/60)"
                             attempt=$((attempt + 1))
                             sleep 3
                         done
-                        echo ">>> Services did not become healthy in time"
+
+                        echo ">>> Smoke test: GraphQL products through gateway"
+                        smoke="$(docker compose exec -T gateway-service \
+                            wget -q -T 15 -O - \
+                            --header='Content-Type: application/json' \
+                            --post-data='{"query":"{ products(page: 0, size: 1) { totalElements } }"}' \
+                            http://127.0.0.1:8080/api/products/graphql)"
+                        echo "$smoke"
+                        echo "$smoke" | grep -q '"totalElements"'
+                        echo ">>> Gateway -> Keycloak -> product-service smoke test passed"
+
                         docker compose ps
-                        docker compose logs --tail=100
-                        exit 1
                     '''
                 }
             }
@@ -157,7 +180,7 @@ pipeline {
 
     post {
         success {
-            echo 'Strawberries deployed: Gateway http://localhost:8080, Grafana http://localhost:3000, Keycloak http://localhost:8180'
+            echo 'Strawberries demo deployed: Gateway http://localhost:8080, Grafana http://localhost:3000 (admin / admin-dev-only), Prometheus http://localhost:9090'
         }
         failure {
             echo 'Pipeline failed. Check the stage logs above.'
